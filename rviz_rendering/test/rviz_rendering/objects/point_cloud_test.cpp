@@ -252,20 +252,31 @@ TEST_F(PointCloudTestFixture, colors_survive_repeated_regeneration_unchanged) {
   }
   auto point_cloud = std::make_shared<rviz_rendering::PointCloud>();
   point_cloud->addPoints(points.begin(), points.end());
-  const auto before = point_cloud->getPoints();
 
-  // Selection regenerates the buffers twice per pick.
+  // The cloud keeps colours at the 8 bit precision of its hardware buffers.
+  auto as_stored = [](const Ogre::ColourValue & color) {
+      Ogre::ColourValue stored;
+      stored.setAsRGBA(color.getAsRGBA());
+      return stored;
+    };
+  auto expect_input_points = [&](const std::vector<rviz_rendering::PointCloud::Point> & actual) {
+      ASSERT_THAT(actual, SizeIs(points.size()));
+      for (size_t i = 0; i < points.size(); ++i) {
+        EXPECT_THAT(actual[i].color, Eq(as_stored(points[i].color))) << "point " << i;
+        EXPECT_THAT(actual[i].position, Vector3Eq(points[i].position)) << "point " << i;
+      }
+    };
+  expect_input_points(point_cloud->getPoints());
+
+  // Selection regenerates the buffers twice per pick. The extra style change makes the number of
+  // regenerations odd, so an error that a second regeneration undoes (e.g. swapped channels) shows.
   for (int i = 0; i < 10; ++i) {
     point_cloud->setColorByIndex(true);
     point_cloud->setColorByIndex(false);
   }
+  point_cloud->setRenderMode(rviz_rendering::PointCloud::RM_SQUARES);
 
-  const auto after = point_cloud->getPoints();
-  ASSERT_THAT(after, SizeIs(before.size()));
-  for (size_t i = 0; i < before.size(); ++i) {
-    EXPECT_THAT(after[i].color, Eq(before[i].color));
-    EXPECT_THAT(after[i].position, Vector3Eq(before[i].position));
-  }
+  expect_input_points(point_cloud->getPoints());
 }
 
 TEST_F(PointCloudTestFixture, addPoints_by_move_releases_the_memory_of_the_vector) {
@@ -492,8 +503,11 @@ TEST_F(PointCloudTestFixture, point_budget_only_applies_to_the_camera_it_was_com
   Ogre::Root::getSingletonPtr()->destroySceneManager(scene_manager);
 }
 
-TEST_F(PointCloudTestFixture, level_of_detail_order_keeps_sparse_regions_in_a_short_prefix) {
-  // A dense cluster near the origin and a few points far away.
+// A dense cluster of 990 points near the origin, 10 points far away (x in [100, 110)) and
+// \p invalid_points points at the position PointCloudCommon gives points that are not valid.
+static std::vector<rviz_rendering::PointCloud::Point> denseClusterAndSparseRegion(
+  int invalid_points)
+{
   std::vector<rviz_rendering::PointCloud::Point> points;
   for (int i = 0; i < 990; ++i) {
     points.push_back({Ogre::Vector3(i * 0.01f, 0, 0), colorValue});
@@ -501,6 +515,17 @@ TEST_F(PointCloudTestFixture, level_of_detail_order_keeps_sparse_regions_in_a_sh
   for (int i = 0; i < 10; ++i) {
     points.push_back({Ogre::Vector3(100.0f + i, 0, 0), colorValue});
   }
+  const float invalid = rviz_rendering::PointCloud::kInvalidPointCoordinate;
+  for (int i = 0; i < invalid_points; ++i) {
+    points.push_back({Ogre::Vector3(invalid, invalid, invalid), colorValue});
+  }
+  return points;
+}
+
+// The number of points of the sparse region in the first \p prefix points of the buffer.
+static int sparsePointsInPrefix(
+  std::vector<rviz_rendering::PointCloud::Point> points, size_t prefix)
+{
   auto point_cloud = std::make_shared<rviz_rendering::PointCloud>();
   point_cloud->setRenderMode(rviz_rendering::PointCloud::RM_POINTS);
   point_cloud->setLevelOfDetail(true);
@@ -510,14 +535,45 @@ TEST_F(PointCloudTestFixture, level_of_detail_order_keeps_sparse_regions_in_a_sh
   auto buffer = renderable->getBuffer();
   const size_t floats_per_vertex = buffer->getVertexSize() / sizeof(float);
   auto data = static_cast<const float *>(buffer->lock(Ogre::HardwareBuffer::HBL_READ_ONLY));
-  int far_points_in_prefix = 0;
-  for (size_t i = 0; i < 100; ++i) {
-    far_points_in_prefix += data[i * floats_per_vertex] >= 100.0f ? 1 : 0;
+  int count = 0;
+  for (size_t i = 0; i < prefix; ++i) {
+    const float x = data[i * floats_per_vertex];
+    count += x >= 100.0f && x < 110.0f ? 1 : 0;
   }
   buffer->unlock();
+  return count;
+}
 
+TEST_F(PointCloudTestFixture, level_of_detail_order_keeps_sparse_regions_in_a_short_prefix) {
   // Drawing a tenth of the cloud still shows the sparse far region completely.
-  EXPECT_THAT(far_points_in_prefix, Eq(10));
+  EXPECT_THAT(sparsePointsInPrefix(denseClusterAndSparseRegion(0), 100), Eq(10));
+}
+
+TEST_F(PointCloudTestFixture, level_of_detail_order_ignores_invalid_points) {
+  // Invalid points would stretch the voxel grid so that all valid points share a few voxels.
+  EXPECT_THAT(sparsePointsInPrefix(denseClusterAndSparseRegion(5), 100), Eq(10));
+}
+
+TEST_F(PointCloudTestFixture, bounding_boxes_ignore_invalid_points) {
+  auto points = denseClusterAndSparseRegion(5);
+  for (bool level_of_detail : {false, true}) {
+    SCOPED_TRACE(level_of_detail ? "with level of detail" : "without level of detail");
+    auto point_cloud = std::make_shared<rviz_rendering::PointCloud>();
+    point_cloud->setRenderMode(rviz_rendering::PointCloud::RM_POINTS);
+    point_cloud->setLevelOfDetail(level_of_detail);
+    point_cloud->addPoints(points.begin(), points.end());
+
+    EXPECT_THAT(
+      point_cloud->getBoundingBox().getMaximum(), Vector3Eq(Ogre::Vector3(109.0f, 0, 0)));
+    for (auto const & renderable : point_cloud->getRenderables()) {
+      EXPECT_THAT(renderable->getBoundingBox().getMaximum().x, Le(109.0f));
+    }
+
+    // popPoints() recomputes the box from the remaining points.
+    point_cloud->popPoints(1);
+    EXPECT_THAT(
+      point_cloud->getBoundingBox().getMaximum(), Vector3Eq(Ogre::Vector3(109.0f, 0, 0)));
+  }
 }
 
 static const std::vector<std::string> kGeometryShaderMaterials = {
