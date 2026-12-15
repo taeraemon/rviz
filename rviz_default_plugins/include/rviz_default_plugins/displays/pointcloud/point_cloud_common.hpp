@@ -66,6 +66,11 @@
 
 #endif
 
+namespace Ogre
+{
+class FrameListener;
+}  // namespace Ogre
+
 namespace rviz_common
 {
 
@@ -164,6 +169,7 @@ public:
   rviz_common::properties::EnumProperty * color_transformer_property_;
   rviz_common::properties::EnumProperty * style_property_;
   rviz_common::properties::FloatProperty * decay_time_property_;
+  rviz_common::properties::FloatProperty * screen_density_property_;
 
   void setAutoSize(bool auto_size);
 
@@ -175,6 +181,7 @@ private Q_SLOTS:
   void updateStyle();
   void updateBillboardSize();
   void updateAlpha();
+  void updateScreenDensity();
   void updateXyzTransformer();
   void updateColorTransformer();
   void setXyzTransformerOptions(rviz_common::properties::EnumProperty * prop);
@@ -206,6 +213,8 @@ private:
   void fillTransformerOptions(rviz_common::properties::EnumProperty * prop, uint32_t mask);
 
   void insertNewClouds(float point_decay_time, const rclcpp::Time & now);
+
+  void updateLevelOfDetail();
   float getSizeForRenderMode(const rviz_rendering::PointCloud::RenderMode & mode);
 
   void updateTransformerProperties();
@@ -252,6 +261,9 @@ private:
   bool needs_retransform_;
 
   std::unique_ptr<PointCloudTransformerFactory> transformer_factory_;
+
+  /// Calls updateLevelOfDetail() when a frame starts, once the camera has moved for it.
+  std::unique_ptr<Ogre::FrameListener> level_of_detail_listener_;
 
   rviz_common::Display * display_;
   rviz_common::DisplayContext * context_;
