@@ -246,7 +246,8 @@ TEST_F(PointCloudTestFixture, setHighlightColor_sets_correct_CustomParameter) {
 TEST_F(PointCloudTestFixture, colors_survive_repeated_regeneration_unchanged) {
   std::vector<rviz_rendering::PointCloud::Point> points;
   for (int i = 0; i < 256; ++i) {
-    points.push_back({Ogre::Vector3(static_cast<float>(i), 0, 0),
+    points.push_back(
+      {Ogre::Vector3(static_cast<float>(i), 0, 0),
         Ogre::ColourValue(i / 255.0f, 1.0f - i / 255.0f, 0.3f, 0.7f)});
   }
   auto point_cloud = std::make_shared<rviz_rendering::PointCloud>();
@@ -458,7 +459,8 @@ static std::vector<rviz_rendering::PointCloud::Point> gridOfPoints(int count)
 {
   std::vector<rviz_rendering::PointCloud::Point> points;
   for (int i = 0; i < count; ++i) {
-    points.push_back({Ogre::Vector3(static_cast<float>(i % 10), static_cast<float>(i / 10), 0),
+    points.push_back(
+      {Ogre::Vector3(static_cast<float>(i % 10), static_cast<float>(i / 10), 0),
         colorValue});
   }
   return points;

@@ -334,20 +334,19 @@ TEST_F(PointCloudCommonTestFixture, status_counts_the_points_of_all_displayed_cl
   mockValidTransform();
   parent_display_->findProperty("Decay Time")->setValue(1000.0f);
 
-  const auto zero = std::chrono::nanoseconds::zero();
   point_cloud_common_->addMessage(
     createPointCloud2WithPoints(std::vector<rviz_default_plugins::Point>{{1, 2, 3}, {4, 5, 6}}));
-  point_cloud_common_->update(zero, zero);
+  point_cloud_common_->update(0, 0);
   point_cloud_common_->addMessage(
     createPointCloud2WithPoints(
       std::vector<rviz_default_plugins::Point>{{1, 0, 0}, {2, 0, 0}, {3, 0, 0}}));
-  point_cloud_common_->update(zero, zero);
+  point_cloud_common_->update(0, 0);
 
   EXPECT_THAT(pointsStatus(parent_display_.get()), Eq("Showing [5] points from [2] messages"));
 
   // Retransforming refills the clouds from the messages.
   parent_display_->findProperty("Color Transformer")->setValue("FlatColor");
-  point_cloud_common_->update(zero, zero);
+  point_cloud_common_->update(0, 0);
 
   EXPECT_THAT(pointsStatus(parent_display_.get()), Eq("Showing [5] points from [2] messages"));
   EXPECT_THAT(
@@ -378,8 +377,7 @@ TEST_F(PointCloudCommonTestFixture, level_of_detail_budget_is_dropped_when_no_vi
     points.push_back({static_cast<float>(i), 0, 0});
   }
   point_cloud_common_->addMessage(createPointCloud2WithPoints(points));
-  const auto zero = std::chrono::nanoseconds::zero();
-  point_cloud_common_->update(zero, zero);
+  point_cloud_common_->update(0, 0);
   auto point_cloud = rviz_default_plugins::findOnePointCloud(scene_manager_->getRootSceneNode());
   ASSERT_THAT(point_cloud, NotNull());
 

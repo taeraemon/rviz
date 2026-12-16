@@ -350,7 +350,8 @@ void PointCloudCommon::updateLevelOfDetail()
       cloud->setPointBudget(std::numeric_limits<size_t>::max(), camera);
       continue;
     }
-    visible.push_back({cloud, static_cast<double>(cloud->getNumPoints()),
+    visible.push_back(
+      {cloud, static_cast<double>(cloud->getNumPoints()),
         std::max(1.0, projectedArea(camera, box, screen_area))});
     total_points += visible.back().points;
   }

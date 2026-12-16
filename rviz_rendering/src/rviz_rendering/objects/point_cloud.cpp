@@ -505,7 +505,16 @@ static uint32_t lowDiscrepancyStride(uint32_t n)
     return 1;
   }
   auto stride = static_cast<uint32_t>(n * 0.6180339887);
-  while (std::gcd(stride, n) != 1) {
+  // Humble builds as C++14, which has no std::gcd.
+  auto gcd = [](uint32_t a, uint32_t b) {
+      while (b != 0) {
+        const uint32_t r = a % b;
+        a = b;
+        b = r;
+      }
+      return a;
+    };
+  while (gcd(stride, n) != 1) {
     ++stride;
   }
   return stride;
